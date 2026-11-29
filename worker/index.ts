@@ -1,0 +1,180 @@
+// Engly: Cloudflare Worker. Statik arayüzü ASSETS sunar; /api/* burada çalışır, veriler D1'de durur.
+import { z } from "zod";
+import { lessons, words, scenarios } from "../shared/course";
+
+type Env = { DB: D1Database; ASSETS: Fetcher; GLASSLY_URL?: string };
+const enc = new TextEncoder();
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+const digest = async (s: string) => hex(await crypto.subtle.digest("SHA-256", enc.encode(s)));
+const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
+const json = (status: number, body: unknown, extra: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra } });
+const msg = (status: number, message: string) => json(status, { message });
+
+let ready: Promise<unknown> | null = null;
+const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS learners (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT 'Öğrenci', level TEXT NOT NULL DEFAULT 'A1', goal INTEGER NOT NULL DEFAULT 15)",
+  "CREATE TABLE IF NOT EXISTS completions (id TEXT PRIMARY KEY, learner TEXT NOT NULL, lesson TEXT NOT NULL, score INTEGER NOT NULL, seconds INTEGER NOT NULL, day TEXT NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS completions_learner ON completions(learner)",
+  "CREATE TABLE IF NOT EXISTS reviews (id TEXT PRIMARY KEY, learner TEXT NOT NULL, word TEXT NOT NULL, known INTEGER NOT NULL, reviewed INTEGER NOT NULL, next INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS reviews_learner ON reviews(learner)",
+  "CREATE TABLE IF NOT EXISTS coach_pending (id TEXT PRIMARY KEY, code TEXT NOT NULL, verifier TEXT NOT NULL, until INTEGER NOT NULL, next INTEGER NOT NULL DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS coach_link (id TEXT PRIMARY KEY, token TEXT NOT NULL, until INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS coach_wait (id TEXT PRIMARY KEY, until INTEGER NOT NULL)",
+];
+const init = (env: Env) => (ready ||= env.DB.batch(SCHEMA.map(q => env.DB.prepare(q))).catch(e => { ready = null; throw e; }));
+
+async function identify(req: Request): Promise<{ id: string; cookie?: string }> {
+  const v = req.headers.get("X-Visitor-Id");
+  if (v && v.length <= 256) return { id: await digest(`visitor:${v}`) };
+  const s = req.headers.get("X-Learner-Session");
+  if (s && /^[0-9a-f-]{36}$/i.test(s)) return { id: await digest(`tab:${s}`) };
+  const m = (req.headers.get("cookie") || "").match(/(?:^|;\s*)engly_id=([0-9a-f-]{36})/i);
+  if (m) return { id: await digest(`cookie:${m[1]}`) };
+  const fresh = crypto.randomUUID();
+  return { id: await digest(`cookie:${fresh}`), cookie: `engly_id=${fresh}; Path=/; Max-Age=63072000; HttpOnly; Secure; SameSite=Lax` };
+}
+
+async function profile(env: Env, id: string) {
+  await env.DB.prepare("INSERT OR IGNORE INTO learners (id) VALUES (?)").bind(id).run();
+  const [p, c, r] = await env.DB.batch([
+    env.DB.prepare("SELECT id, name, level, goal FROM learners WHERE id = ?").bind(id),
+    env.DB.prepare("SELECT id, learner, lesson, score, seconds, day FROM completions WHERE learner = ? ORDER BY rowid").bind(id),
+    env.DB.prepare("SELECT id, learner, word, known, reviewed, next FROM reviews WHERE learner = ?").bind(id),
+  ]);
+  const completed = c.results as any[];
+  const reviews = (r.results as any[]).map(x => ({ ...x, known: !!x.known }));
+  const days = new Set(completed.map(x => x.day));
+  let streak = 0; const now = new Date();
+  if (!days.has(today())) now.setDate(now.getDate() - 1);
+  while (days.has(now.toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" }))) { streak++; now.setDate(now.getDate() - 1); }
+  const minutesToday = Math.floor(completed.filter(x => x.day === today()).reduce((a, x) => a + x.seconds, 0) / 60);
+  return { ...(p.results[0] as any), completed, reviews, streak, minutesToday };
+}
+
+async function glassly(env: Env, path: string, body: unknown, token?: string) {
+  const r = await fetch(`${env.GLASSLY_URL || "https://glassly.biz"}/auth/learn/${path}`, {
+    method: "POST", redirect: "manual",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(path === "coach" ? 48000 : 10000),
+  });
+  return { status: r.status, ok: r.ok, data: (await r.json().catch(() => ({}))) as any };
+}
+
+async function api(req: Request, env: Env, id: string, path: string): Promise<Response> {
+  const body = req.method === "GET" ? null : await req.json().catch(() => null);
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM coach_pending WHERE until <= ?").bind(now),
+    env.DB.prepare("DELETE FROM coach_link WHERE until <= ?").bind(now),
+    env.DB.prepare("DELETE FROM coach_wait WHERE until <= ?").bind(now),
+  ]);
+  const link = () => env.DB.prepare("SELECT token, until FROM coach_link WHERE id = ?").bind(id).first<{ token: string; until: number }>();
+  const pend = () => env.DB.prepare("SELECT code, verifier, until, next FROM coach_pending WHERE id = ?").bind(id).first<{ code: string; verifier: string; until: number; next: number }>();
+
+  if (path === "/api/profile" && req.method === "GET") return json(200, await profile(env, id));
+  if (path === "/api/profile" && req.method === "PATCH") {
+    const p = z.object({ name: z.string().trim().min(1).max(40), level: z.enum(["A1", "A2", "B1"]), goal: z.union([z.literal(5), z.literal(15), z.literal(30)]) }).safeParse(body);
+    if (!p.success) return msg(400, "Tercihlerini kontrol et.");
+    await profile(env, id);
+    await env.DB.prepare("UPDATE learners SET name = ?, level = ?, goal = ? WHERE id = ?").bind(p.data.name, p.data.level, p.data.goal, id).run();
+    return json(200, await profile(env, id));
+  }
+  const lm = path.match(/^\/api\/lessons\/([\w-]+)\/complete$/);
+  if (lm && req.method === "POST") {
+    const l = lessons.find(x => x.id === lm[1]);
+    if (!l) return msg(404, "Ders bulunamadı.");
+    const b = z.object({ answers: z.array(z.number().int().nonnegative()).length(l.questions.length), seconds: z.number().int().min(1).max(3600) }).safeParse(body);
+    if (!b.success || b.data.answers.some((a, i) => a >= l.questions[i].options.length)) return msg(400, "Geçerli cevapları seç.");
+    const score = Math.round(b.data.answers.filter((a, i) => a === l.questions[i].answer).length / l.questions.length * 100);
+    await env.DB.prepare(`INSERT INTO completions (id, learner, lesson, score, seconds, day) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET score = MAX(score, excluded.score), seconds = excluded.seconds, day = excluded.day`)
+      .bind(`${id}:${l.id}`, id, l.id, score, b.data.seconds, today()).run();
+    return json(200, { score });
+  }
+  if (path === "/api/reviews" && req.method === "POST") {
+    const b = z.object({ word: z.string(), known: z.boolean() }).safeParse(body);
+    if (!b.success || !words.some(w => w.id === b.data.word)) return msg(400, "Kart bulunamadı.");
+    const next = now + (b.data.known ? 864e5 : 3e5);
+    await env.DB.prepare(`INSERT INTO reviews (id, learner, word, known, reviewed, next) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET known = excluded.known, reviewed = excluded.reviewed, next = excluded.next`)
+      .bind(`${id}:${b.data.word}`, id, b.data.word, b.data.known ? 1 : 0, now, next).run();
+    return json(200, await profile(env, id));
+  }
+
+  if (path === "/api/coach/status" && req.method === "GET") {
+    const p = await pend();
+    return json(200, { connected: !!(await link()), pending: p ? { code: p.code, until: p.until } : null, dailyLimit: 10, minuteLimit: 2 });
+  }
+  if (path === "/api/coach/connect" && req.method === "POST") {
+    if (await link()) return msg(409, "Glassly hesabın zaten bağlı.");
+    const wait = await env.DB.prepare("SELECT until FROM coach_wait WHERE id = ?").bind(id).first();
+    const load = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM coach_pending) + (SELECT COUNT(*) FROM coach_link) AS n").first<{ n: number }>();
+    if (wait || (load?.n ?? 0) >= 5000) return msg(429, "Biraz bekleyip tekrar dene.");
+    await env.DB.prepare("INSERT OR REPLACE INTO coach_wait (id, until) VALUES (?, ?)").bind(id, now + 8000).run();
+    const verifier = hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
+    try {
+      const r = await glassly(env, "start", { proof: await digest(verifier) });
+      if (!r.ok || !/^[A-F0-9]{12}$/.test(r.data.code)) return msg(r.status === 429 ? 429 : 503, "Glassly bağlantısı başlatılamadı. Biraz sonra tekrar dene.");
+      const until = now + 300000;
+      await env.DB.prepare("INSERT OR REPLACE INTO coach_pending (id, code, verifier, until, next) VALUES (?, ?, ?, ?, 0)").bind(id, r.data.code, verifier, until).run();
+      return json(200, { code: r.data.code, until });
+    } catch { return msg(503, "Glassly bağlantısı başlatılamadı. Biraz sonra tekrar dene."); }
+  }
+  if (path === "/api/coach/check" && req.method === "POST") {
+    const p = await pend();
+    if (!p) return json(200, { connected: !!(await link()), pending: false });
+    if (p.next > now) return json(200, { connected: false, pending: true });
+    await env.DB.prepare("UPDATE coach_pending SET next = ? WHERE id = ?").bind(now + 3500, id).run();
+    try {
+      const r = await glassly(env, "exchange", { code: p.code, verifier: p.verifier });
+      if (r.status === 202) return json(200, { connected: false, pending: true });
+      if (r.status === 404 || r.status === 409) { await env.DB.prepare("DELETE FROM coach_pending WHERE id = ?").bind(id).run(); return json(200, { connected: false, pending: false }); }
+      if (!r.ok || typeof r.data.token !== "string" || !/^gly_learn_[a-f0-9]{64}$/.test(r.data.token) || !Number.isFinite(r.data.tokenExp)) return msg(503, "Bağlantı doğrulanamadı.");
+      await env.DB.batch([
+        env.DB.prepare("INSERT OR REPLACE INTO coach_link (id, token, until) VALUES (?, ?, ?)").bind(id, r.data.token, r.data.tokenExp),
+        env.DB.prepare("DELETE FROM coach_pending WHERE id = ?").bind(id),
+      ]);
+      return json(200, { connected: true, pending: false });
+    } catch { return msg(503, "Bağlantı doğrulanamadı."); }
+  }
+  if (path === "/api/coach/disconnect" && req.method === "POST") {
+    const l = await link();
+    if (l) {
+      try { const r = await glassly(env, "disconnect", {}, l.token); if (!r.ok && r.status !== 401) throw new Error("unavailable"); }
+      catch { return msg(503, "Bağlantı kaldırılamadı. Tekrar dene."); }
+    }
+    await env.DB.batch([env.DB.prepare("DELETE FROM coach_link WHERE id = ?").bind(id), env.DB.prepare("DELETE FROM coach_pending WHERE id = ?").bind(id)]);
+    return json(200, { ok: true });
+  }
+  if (path === "/api/coach" && req.method === "POST") {
+    const l = await link();
+    if (!l) return msg(401, "Önce Glassly hesabını bağla.");
+    const b = z.object({ scenario: z.string(), messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(1400) })).min(1).max(9) }).safeParse(body);
+    if (!b.success || !scenarios.some(s => s.id === b.data.scenario) || b.data.messages.at(-1)?.role !== "user") return msg(400, "Geçerli bir pratik mesajı yaz.");
+    try {
+      const r = await glassly(env, "coach", b.data, l.token);
+      if (r.status === 401) await env.DB.prepare("DELETE FROM coach_link WHERE id = ?").bind(id).run();
+      if (!r.ok) return msg([400, 401, 429, 503].includes(r.status) ? r.status : 503, r.data.error?.message || "Glassly koçu şu an yanıt veremiyor.");
+      return json(200, { content: r.data.content });
+    } catch { return msg(503, "Glassly koçu şu an yanıt veremiyor. Biraz sonra tekrar dene."); }
+  }
+  return msg(404, "Bulunamadı.");
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    try {
+      await init(env);
+      const who = await identify(req);
+      const res = await api(req, env, who.id, url.pathname.replace(/\/+$/, ""));
+      if (who.cookie) res.headers.append("set-cookie", who.cookie);
+      return res;
+    } catch (e) {
+      console.log("hata", (e as Error).message);
+      return msg(500, "Sunucu hatası. Biraz sonra tekrar dene.");
+    }
+  },
+};
