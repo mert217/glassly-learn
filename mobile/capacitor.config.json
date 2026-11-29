@@ -1,0 +1,12 @@
+{
+  "appId": "biz.glassly.engly",
+  "appName": "Engly",
+  "webDir": "www",
+  "server": {
+    "url": "https://engly.glassly.biz/",
+    "androidScheme": "https",
+    "allowNavigation": ["engly.glassly.biz", "glassly.biz", "*.glassly.biz"],
+    "errorPath": "offline.html"
+  },
+  "android": { "backgroundColor": "#f8f9f5", "allowMixedContent": false }
+}

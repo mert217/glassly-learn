@@ -1,0 +1,14 @@
+{
+  "name": "engly-mobile",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Engly Android uygulaması (engly.glassly.biz adresini açar)",
+  "dependencies": {
+    "@capacitor/android": "^7.4.0",
+    "@capacitor/core": "^7.4.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^7.4.0"
+  }
+}

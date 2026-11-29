@@ -1,8 +1,6 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
 const API_BASE = "__PORT_5000__".startsWith("__") ? "" : "__PORT_5000__";
-// Memory-only fallback. Never put several anonymous learners in one shared profile.
-const session = crypto.randomUUID();
 
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
@@ -18,7 +16,7 @@ export async function apiRequest(
 ): Promise<Response> {
   const res = await fetch(`${API_BASE}${url}`, {
     method,
-    headers: { "X-Learner-Session": session, ...(data ? { "Content-Type": "application/json" } : {}) },
+    headers: data ? { "Content-Type": "application/json" } : {},
     body: data ? JSON.stringify(data) : undefined,
   });
 

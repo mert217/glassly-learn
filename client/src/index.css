@@ -44,3 +44,18 @@
 .quest strong{font-size:.875rem;display:block;margin-bottom:6px}.quest small{font-size:.75rem;color:var(--muted);font-weight:700}
 .quest-icon{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--mint);color:var(--green)}
 .quest.ok .quest-icon{background:#58a56b;color:#fff}
+
+.tabbar{display:none}
+@media(max-width:760px){
+ .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+ .tab{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:54px;justify-content:center;border:0;background:none;color:var(--muted);font-size:.75rem;font-weight:700;border-radius:12px}
+ .tab.active{color:var(--green);background:var(--mint)}
+ .workspace{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+ .mobile-menu{display:none!important}
+ .topbar{padding-top:max(10px,env(safe-area-inset-top))}
+ .breadcrumb svg,.breadcrumb>span{display:none}
+ .map-row{--k:.7}
+ .node{width:84px;height:84px}
+ button,.nav-item{-webkit-tap-highlight-color:transparent}
+ html{overscroll-behavior-y:none}
+}
