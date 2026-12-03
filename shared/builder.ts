@@ -37,6 +37,7 @@ const KINDS: Record<string, KindDef> = {
   sup: { f: a => `“${a}” sıfatının en üstünlük biçimi hangisi?`, r: b => `En üstünlük biçimi “${b}” olan sıfat hangisi?`, e: (a, b) => `${a} → ${b}. En üstünlükte the kullanılır.`, listen: false, card: false, word: "sıfat" },
   noun: { f: a => `“${a}” sözcüğünden türeyen isim hangisi?`, r: b => `“${b}” sözcüğü hangi sözcükten türemiştir?`, e: (a, b) => `${a} → ${b}. Sözcük ailelerini birlikte öğrenmek kelime hazineni büyütür.`, listen: false, card: false, word: "sözcük" },
   adj: { f: a => `“${a}” isminin sıfat biçimi hangisi?`, r: b => `“${b}” sıfatı hangi isimden türemiştir?`, e: (a, b) => `${a} → ${b}. Sıfat yapan ekler: -ful, -ous, -y, -al.`, listen: false, card: false, word: "sözcük" },
+  verb: { f: a => `“${a}” sözcüğünün fiil biçimi hangisi?`, r: b => `“${b}” fiili hangi sözcükten türemiştir?`, e: (a, b) => `${a} → ${b}. Fiil yapan ekler: -en, -ify, -ise.`, listen: false, card: false, word: "sözcük" },
   def: { f: a => `“${a}” ne anlama gelir?`, r: b => `“${b}” için hangi kelime uygundur?`, e: (a, b) => `“${a}”: ${b}.`, listen: false, card: false, word: "kelime" },
   pv: { f: a => `“${a}” ifadesi ne demek?`, r: b => `“${b}” için hangi ifadeyi kullanırsın?`, e: (a, b) => `“${a}”: ${b}.`, listen: true, card: true, word: "ifade" },
 };
