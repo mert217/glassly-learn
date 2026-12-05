@@ -1,4 +1,4 @@
-# Glassly Learn
+# Chit
 
 Türkçe anlatımlı, kısa İngilizce dersleri olan açık kaynak öğrenme uygulaması: öğrenme haritası, günlük görevler, sesli kelime kartları ve isteğe bağlı [Glassly](https://glassly.biz) konuşma koçu.
 
@@ -16,7 +16,7 @@ npm run dev:worker   # http://localhost:5000
 ## Yayınlama
 
 ```bash
-npm run deploy       # wrangler deploy; D1 veritabanı "engly-db" ilk yayında oluşur
+npm run deploy       # wrangler deploy; D1 veritabanı "chit-db" ilk yayında oluşur
 ```
 
 Konuşma koçu isteğe bağlıdır. Öğrenci Glassly hesabıyla izin verir, uygulama API anahtarı görmez.

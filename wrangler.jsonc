@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "glassly-learn",
+  "name": "chit",
   "main": "worker/index.ts",
   "compatibility_date": "2026-05-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -11,7 +11,7 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  // Cloudflare ilk yayında "engly-db" adlı D1 veritabanını kendisi oluşturur.
-  "d1_databases": [{ "binding": "DB", "database_name": "engly-db" }],
+  // Cloudflare ilk yayında "chit-db" adlı D1 veritabanını kendisi oluşturur.
+  "d1_databases": [{ "binding": "DB", "database_name": "chit-db" }],
   "vars": { "GLASSLY_URL": "https://glassly.biz" }
 }

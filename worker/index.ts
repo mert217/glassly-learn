@@ -1,4 +1,4 @@
-// Engly: Cloudflare Worker. Statik arayüzü ASSETS sunar; /api/* burada çalışır, veriler D1'de durur.
+// Chit: Cloudflare Worker. Statik arayüzü ASSETS sunar; /api/* burada çalışır, veriler D1'de durur.
 import { z } from "zod";
 import { lessons, words, scenarios } from "../shared/course";
 
@@ -37,10 +37,10 @@ async function identify(req: Request): Promise<{ id: string; cookie?: string }> 
   if (v && v.length <= 256) return { id: await digest(`visitor:${v}`) };
   const s = req.headers.get("X-Learner-Session");
   if (s && /^[0-9a-f-]{36}$/i.test(s)) return { id: await digest(`tab:${s}`) };
-  const m = (req.headers.get("cookie") || "").match(/(?:^|;\s*)engly_id=([0-9a-f-]{36})/i);
+  const m = (req.headers.get("cookie") || "").match(/(?:^|;\s*)(?:chit_id|engly_id)=([0-9a-f-]{36})/i);
   if (m) return { id: await digest(`cookie:${m[1]}`) };
   const fresh = crypto.randomUUID();
-  return { id: await digest(`cookie:${fresh}`), cookie: `engly_id=${fresh}; Path=/; Max-Age=63072000; HttpOnly; Secure; SameSite=Lax` };
+  return { id: await digest(`cookie:${fresh}`), cookie: `chit_id=${fresh}; Path=/; Max-Age=63072000; HttpOnly; Secure; SameSite=Lax` };
 }
 
 async function profile(env: Env, id: string) {

@@ -1,4 +1,4 @@
-# Engly Android uygulamasını (APK) derler, imzalar ve GitHub sürümüne Engly.apk olarak yükler.
+# Chit Android uygulamasını (APK) derler, imzalar ve GitHub sürümüne Chit.apk olarak yükler.
 # Yeni bir sürüm etiketi (ör. v0.2.0) gönderildiğinde ya da Actions → "Android sürümü" → Run workflow ile çalışır.
 name: Android sürümü
 
@@ -53,15 +53,15 @@ jobs:
           IN=android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$BT/zipalign" -f -p 4 "$IN" aligned.apk
           if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > engly.p12
-            "$BT/apksigner" sign --ks engly.p12 --ks-type PKCS12 --ks-pass env:KS_PASS --out Engly.apk aligned.apk
+            echo "$KS_B64" | base64 -d > chit.p12
+            "$BT/apksigner" sign --ks chit.p12 --ks-type PKCS12 --ks-pass env:KS_PASS --out Chit.apk aligned.apk
           else
-            keytool -genkeypair -keystore tmp.jks -storepass android -keypass android -alias g -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Engly"
-            "$BT/apksigner" sign --ks tmp.jks --ks-pass pass:android --out Engly.apk aligned.apk
+            keytool -genkeypair -keystore tmp.jks -storepass android -keypass android -alias g -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Chit"
+            "$BT/apksigner" sign --ks tmp.jks --ks-pass pass:android --out Chit.apk aligned.apk
           fi
-          "$BT/apksigner" verify --print-certs Engly.apk | head -3
-          ls -la Engly.apk
+          "$BT/apksigner" verify --print-certs Chit.apk | head -3
+          ls -la Chit.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          files: mobile/Engly.apk
+          files: mobile/Chit.apk

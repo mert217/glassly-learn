@@ -1,11 +1,11 @@
 {
-  "appId": "biz.glassly.engly",
-  "appName": "Glassly",
+  "appId": "tr.com.chit.app",
+  "appName": "Chit",
   "webDir": "www",
   "server": {
-    "url": "https://engly.glassly.biz/",
+    "url": "https://chit.com.tr/",
     "androidScheme": "https",
-    "allowNavigation": ["engly.glassly.biz", "glassly.biz", "*.glassly.biz"],
+    "allowNavigation": ["chit.com.tr", "*.chit.com.tr", "glassly.biz", "*.glassly.biz"],
     "errorPath": "offline.html"
   },
   "android": { "backgroundColor": "#f8f9f5", "allowMixedContent": false }
