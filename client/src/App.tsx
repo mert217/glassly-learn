@@ -35,7 +35,7 @@ function AppBody(){
   return <div className="app">
     {menu&&<button aria-label="Menüyü kapat" className="scrim" onClick={()=>setMenu(false)}/>}
     <aside className={`sidebar ${menu?"open":""}`}>
-      <button className="wordmark" data-testid="link-brand" onClick={()=>navigate("/")}>Chit<span>İngilizce, hayatın içinde.</span></button>
+      <button className="wordmark" data-testid="link-brand" onClick={()=>navigate("/")}><img src="/logo.png" alt="Chit" className="wordmark-img"/><span>İngilizce, hayatın içinde.</span></button>
       <div className="course-switch"><span className="language-icon"><Globe2 size={19}/></span><span>İngilizce öğreniyorum<small>Türkçe anlatımlı</small></span><ChevronDown size={14}/></div>
       <p className="nav-caption">ÇALIŞMA ALANIN</p>
       <nav aria-label="Ana menü">{nav.map(([url,label,Icon])=><button key={url} data-testid={`nav-${url==="/"?"today":url.slice(1)}`} className={`nav-item ${path===url?"active":""}`} onClick={()=>navigate(url)} aria-current={path===url?"page":undefined}><Icon size={19}/><span>{label}</span>{url==="/coach"&&<span className="tiny-badge">AI</span>}</button>)}</nav>

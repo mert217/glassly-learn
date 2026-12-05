@@ -33,7 +33,7 @@ jobs:
       - name: Android projesi
         run: |
           npx cap add android
-          npx capacitor-assets generate --android --iconBackgroundColor '#244d3a' --splashBackgroundColor '#f8f9f5'
+          npx capacitor-assets generate --android --iconBackgroundColor '#f5f5f0' --splashBackgroundColor '#f8f9f5'
           npx cap sync android
       - name: Sürüm numarası
         run: |
