@@ -37,7 +37,7 @@ export const insertReviewSchema = createInsertSchema(reviews).omit({ id: true })
 export type InsertReview = z.infer<typeof insertReviewSchema>;
 export type Review = typeof reviews.$inferSelect;
 
-export type Profile = Learner & { completed: Completion[]; reviews: Review[]; streak: number; minutesToday: number };
+export type Profile = Learner & { completed: Completion[]; reviews: Review[]; streak: number; minutesToday: number; loggedIn: boolean };
 export type Question = { prompt: string; sentence?: string; options: string[]; answer: number; explanation: string; listen?: boolean };
 export type Level = "A1" | "A2" | "B1" | "B2";
 export type Lesson = { id: string; unit: number; level: string; title: string; subtitle: string; minutes: number; note: string; example: string; translation: string; questions: Question[]; items?: [string, string][] };

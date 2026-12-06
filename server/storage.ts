@@ -20,7 +20,7 @@ export const storage = {
     const now=new Date();
     if(!days.has(today())) now.setDate(now.getDate()-1);
     while(days.has(now.toLocaleDateString("sv-SE",{timeZone:"Europe/Istanbul"}))) {streak++;now.setDate(now.getDate()-1);}
-    return {...p,completed,reviews:rev,streak,minutesToday:Math.floor(completed.filter(c=>c.day===today()).reduce((a,c)=>a+c.seconds,0)/60)};
+    return {...p,loggedIn:true,completed,reviews:rev,streak,minutesToday:Math.floor(completed.filter(c=>c.day===today()).reduce((a,c)=>a+c.seconds,0)/60)};
   },
   async update(id: string, value: InsertLearner) {
     await this.profile(id);
