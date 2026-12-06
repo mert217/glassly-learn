@@ -13,5 +13,7 @@
   },
   // Cloudflare ilk yayında "chit-db" adlı D1 veritabanını kendisi oluşturur.
   "d1_databases": [{ "binding": "DB", "database_name": "chit-db" }],
+  // Doğal İngilizce ses için Workers AI (/api/tts).
+  "ai": { "binding": "AI" },
   "vars": { "GLASSLY_URL": "https://glassly.biz" }
 }

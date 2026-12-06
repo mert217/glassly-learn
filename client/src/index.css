@@ -79,3 +79,5 @@
 .settings-card form .text-btn{align-self:flex-start;margin-top:-4px}
 .option.selected:not(.correct):not(.incorrect){border-color:var(--green);background:#eaf0e3}
 @media (max-width:560px){.vocab-list{grid-template-columns:1fr}.level-tabs button{min-width:72px}}
+
+.home-footer a,.disclosure a{color:var(--green);text-underline-offset:3px}.home-footer a:hover,.disclosure a:hover{text-decoration-thickness:2px}

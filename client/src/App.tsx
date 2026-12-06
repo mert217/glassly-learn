@@ -8,6 +8,7 @@ import type { Lesson, Profile } from "@shared/schema";
 import { lessons, scenarios, units, words, levels } from "@shared/course";
 import { placement, placeLevel, DONT_KNOW, PASS } from "@shared/placement";
 import { GUEST_LESSONS, GUEST_WORDS } from "@shared/guest";
+import { canSpeakFromServer } from "@shared/tts";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 
 const nav: [string,string,LucideIcon][] = [["/","Bugün",House],["/path","Öğrenme yolu",BookOpen],["/words","Kelime kartları",Layers3],["/coach","Konuşma koçu",MessageCircle],["/history","Çalışma geçmişi",History]];
@@ -35,7 +36,25 @@ if(typeof window!=="undefined"&&"speechSynthesis" in window){
   const load=()=>{bestVoice=pickVoice();};load();
   window.speechSynthesis.addEventListener?.("voiceschanged",load);
 }
+let audioNow:HTMLAudioElement|null=null;
+// Ders metinlerini sunucudaki doğal sesle çalar; olmazsa (ya da koç yanıtları gibi serbest metinlerde) cihazın sesine döner.
 function speak(text:string,onError:(s:string)=>void) {
+  if(canSpeakFromServer(text)){
+    try{
+      audioNow?.pause();
+      if("speechSynthesis" in window)window.speechSynthesis.cancel();
+      const a=new Audio(`/api/tts?t=${encodeURIComponent(text.trim())}`);
+      audioNow=a;
+      const fallback=()=>{if(audioNow===a){audioNow=null;speakDevice(text,onError);}};
+      a.addEventListener("error",fallback);
+      a.play().catch(e=>{if((e as DOMException)?.name!=="AbortError")fallback();});
+      return;
+    }catch{/* cihaz sesine dön */}
+  }
+  audioNow?.pause();audioNow=null;
+  speakDevice(text,onError);
+}
+function speakDevice(text:string,onError:(s:string)=>void) {
   if(!("speechSynthesis" in window)){onError("Bu tarayıcı sesli okumayı desteklemiyor.");return;}
   try {
     window.speechSynthesis.cancel();
@@ -95,7 +114,7 @@ function AppBody(){
       <section className="level-card"><div className="level-card-top"><span className="level-square">{p.level}</span><div><strong>{p.level==="A1"?"Temelleri atıyoruz":p.level==="A2"?"Dünyaya açılıyoruz":p.level==="B1"?"Hikâyeni anlatıyoruz":"Akıcılığa yaklaşıyoruz"}</strong><small>Seçtiğin çalışma düzeyi</small></div></div><div className="progress-label"><span>Öğrenme yolun</span><strong>{p.completed.length} / {lessons.length} ders</strong></div><Meter value={p.completed.length/lessons.length*100}/><button className="text-btn" data-testid="link-progress" onClick={()=>navigate("/path")}>Yolculuğunu gör <ArrowRight size={15}/></button></section>
       <WordOfDay level={p.level} notice={setNotice}/>
       <p className="rail-note"><Sparkles size={14}/> Kendi hızında öğren. Kendinle yarış.</p></aside></div>
-      <footer className="home-footer"><span>İngilizce bir ders değil, yeni bir alışkanlık.</span><span>Chit ile, adım adım.</span></footer></>}
+      <footer className="home-footer"><span>İngilizce bir ders değil, yeni bir alışkanlık.</span><span>Chit ile, adım adım.</span><span><a href="/gizlilik/">Gizlilik</a> · <a href="/kvkk/">KVKK</a></span></footer></>}
       {path==="/path"&&<PathMap key={p.level} p={p} next={next} start={openLesson} notice={setNotice}/>}
       {path==="/words"&&<Words p={p} notice={setNotice} onLogin={()=>setLogin("5 kelime çalıştın. Devam etmek ve kelimelerini kaydetmek için Glassly ile giriş yap.")}/>}
       {path==="/coach"&&<Coach notice={setNotice}/>}
@@ -266,6 +285,7 @@ function LoginModal({reason,close,notice}:{reason:string;close:()=>void;notice:(
   return <div className="modal-backdrop" onClick={close}><section className="modal install-modal" role="dialog" aria-modal="true" aria-labelledby="login-title" data-testid="login-modal" onClick={e=>e.stopPropagation()}><button className="close-btn" aria-label="Kapat" data-testid="button-login-close" onClick={close}><X/></button><span className="feature-icon mint"><LogIn/></span><h2 id="login-title">Glassly ile giriş yap</h2><p>{reason}</p>
     {pending?<><p>Glassly sekmesindeki kodu bununla karşılaştır, izin ver ve buraya dön.</p><code className="connect-code">{pending.code}</code><a className="btn" data-testid="link-login-approve" target="_blank" rel="noopener noreferrer" href={`https://glassly.biz/app/learn/#${pending.code}`}>Glassly’de onayla <ArrowRight size={16}/></a><div className="connect-actions"><button className="text-btn" data-testid="button-login-check" disabled={checking} onClick={()=>check(true)}>{checking?"Kontrol ediliyor…":"Onayı kontrol et"}</button><button className="text-btn" data-testid="button-login-cancel" disabled={cancel.isPending} onClick={()=>cancel.mutate()}>Vazgeç</button></div></>
     :<Btn onClick={()=>connect.mutate()} disabled={connect.isPending||status.isLoading} test="button-login-glassly">{connect.isPending?"Hazırlanıyor…":"Glassly ile giriş yap"} <ArrowRight size={16}/></Btn>}
+    <p className="disclosure">Giriş yaparak <a href="/gizlilik/" target="_blank" rel="noopener noreferrer">Gizlilik Politikası</a> ve <a href="/kvkk/" target="_blank" rel="noopener noreferrer">KVKK Aydınlatma Metni</a>’ni okuduğunu kabul edersin.</p>
     <p className="disclosure">Şifre veya API anahtarı paylaşmazsın; Glassly’de sadece izin verirsin. Şimdiye kadarki çalışman hesabına taşınır.</p></section></div>;
 }
 export default function App(){return <QueryClientProvider client={queryClient}><Router hook={useHashLocation}><AppBody/></Router></QueryClientProvider>;}

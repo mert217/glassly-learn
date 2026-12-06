@@ -2,8 +2,9 @@
 import { z } from "zod";
 import { lessons, words, scenarios } from "../shared/course";
 import { GUEST_LESSONS, GUEST_WORDS } from "../shared/guest";
+import { canSpeakFromServer } from "../shared/tts";
 
-type Env = { DB: D1Database; ASSETS: Fetcher; GLASSLY_URL?: string };
+type Env = { DB: D1Database; ASSETS: Fetcher; GLASSLY_URL?: string; AI?: { run: (model: string, input: unknown, opts?: unknown) => Promise<any> }; TTS_MODEL?: string; TTS_SPEAKER?: string };
 const enc = new TextEncoder();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
 const digest = async (s: string) => hex(await crypto.subtle.digest("SHA-256", enc.encode(s)));
@@ -208,10 +209,36 @@ async function api(req: Request, env: Env, id: string, device: string, loggedIn:
   return msg(404, "Bulunamadı.");
 }
 
+
+// Doğal İngilizce ses (Workers AI). Üretilen ses önbelleğe alınır: her metin için model en fazla bir kez çalışır.
+async function tts(req: Request, env: Env, url: URL, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
+  const text = (url.searchParams.get("t") || "").trim();
+  if (!canSpeakFromServer(text)) return msg(404, "Bu metin seslendirilemez.");
+  if (!env.AI) return msg(503, "Ses servisi yapılandırılmamış.");
+  const cache = (caches as unknown as { default: Cache }).default;
+  const key = new Request(url.toString(), { method: "GET" });
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  try {
+    const out: any = await env.AI.run(env.TTS_MODEL || "@cf/deepgram/aura-2-en", { text, speaker: env.TTS_SPEAKER || "luna", encoding: "mp3" }, { returnRawResponse: true });
+    const body = out instanceof Response ? out.body : out;
+    if (!body) throw new Error("boş ses");
+    const audio = await new Response(body).arrayBuffer();
+    if (audio.byteLength < 200) throw new Error("ses çok kısa");
+    const res = new Response(audio, { headers: { "content-type": "audio/mpeg", "cache-control": "public, max-age=31536000, immutable" } });
+    ctx?.waitUntil(cache.put(key, res.clone()));
+    return res;
+  } catch (e) {
+    console.log("tts hata", (e as Error).message);
+    return msg(503, "Ses şu an hazırlanamadı.");
+  }
+}
+
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(req.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    if (url.pathname === "/api/tts" && req.method === "GET") return tts(req, env, url, ctx);
     try {
       await init(env);
       const who = await identify(req);
