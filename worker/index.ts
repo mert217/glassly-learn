@@ -76,7 +76,7 @@ async function glassly(env: Env, path: string, body: unknown, token?: string) {
 async function api(req: Request, env: Env, id: string, path: string): Promise<Response> {
   const body = req.method === "GET" ? null : await req.json().catch(() => null);
   const now = Date.now();
-  if (path.startsWith("/api/coach") && Math.random() < 0.1) {
+  if (path.startsWith("/api/coach")) {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM coach_pending WHERE until <= ?").bind(now),
       env.DB.prepare("DELETE FROM coach_link WHERE until <= ?").bind(now),
