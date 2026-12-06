@@ -44,12 +44,15 @@ async function identify(req: Request): Promise<{ id: string; cookie?: string }> 
 }
 
 async function profile(env: Env, id: string) {
-  await env.DB.prepare("INSERT OR IGNORE INTO learners (id) VALUES (?)").bind(id).run();
-  const [p, c, r] = await env.DB.batch([
+  let [p, c, r] = await env.DB.batch([
     env.DB.prepare("SELECT id, name, level, goal, placed FROM learners WHERE id = ?").bind(id),
     env.DB.prepare("SELECT id, learner, lesson, score, seconds, day FROM completions WHERE learner = ? ORDER BY rowid").bind(id),
     env.DB.prepare("SELECT id, learner, word, known, reviewed, next FROM reviews WHERE learner = ?").bind(id),
   ]);
+  if (!p.results.length) {
+    await env.DB.prepare("INSERT OR IGNORE INTO learners (id) VALUES (?)").bind(id).run();
+    p = await env.DB.prepare("SELECT id, name, level, goal, placed FROM learners WHERE id = ?").bind(id).all();
+  }
   const completed = c.results as any[];
   const reviews = (r.results as any[]).map(x => ({ ...x, known: !!x.known }));
   const days = new Set(completed.map(x => x.day));
@@ -73,11 +76,13 @@ async function glassly(env: Env, path: string, body: unknown, token?: string) {
 async function api(req: Request, env: Env, id: string, path: string): Promise<Response> {
   const body = req.method === "GET" ? null : await req.json().catch(() => null);
   const now = Date.now();
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM coach_pending WHERE until <= ?").bind(now),
-    env.DB.prepare("DELETE FROM coach_link WHERE until <= ?").bind(now),
-    env.DB.prepare("DELETE FROM coach_wait WHERE until <= ?").bind(now),
-  ]);
+  if (path.startsWith("/api/coach") && Math.random() < 0.1) {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM coach_pending WHERE until <= ?").bind(now),
+      env.DB.prepare("DELETE FROM coach_link WHERE until <= ?").bind(now),
+      env.DB.prepare("DELETE FROM coach_wait WHERE until <= ?").bind(now),
+    ]);
+  }
   const link = () => env.DB.prepare("SELECT token, until FROM coach_link WHERE id = ?").bind(id).first<{ token: string; until: number }>();
   const pend = () => env.DB.prepare("SELECT code, verifier, until, next FROM coach_pending WHERE id = ?").bind(id).first<{ code: string; verifier: string; until: number; next: number }>();
 
