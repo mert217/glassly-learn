@@ -13,9 +13,39 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 const nav: [string,string,LucideIcon][] = [["/","Bugün",House],["/path","Öğrenme yolu",BookOpen],["/words","Kelime kartları",Layers3],["/coach","Konuşma koçu",MessageCircle],["/history","Çalışma geçmişi",History]];
 const empty: Profile={id:"",name:"Öğrenci",level:"A1",goal:15,placed:true,completed:[],reviews:[],streak:0,minutesToday:0,loggedIn:true};
 const errText=(e:unknown)=>{const s=e instanceof Error?e.message:String(e);try{return JSON.parse(s.slice(s.indexOf("{"))).message||"İşlem tamamlanamadı.";}catch{return "Bağlantı kurulamadı. Lütfen tekrar dene.";}};
+let bestVoice:SpeechSynthesisVoice|null=null;
+function pickVoice(){
+  // Cihazdaki en doğal İngilizce sesi seç: sinirsel/online sesler önde, robotik (eSpeak, compact) sesler sonda.
+  const vs=window.speechSynthesis.getVoices().filter(v=>/^en([-_]|$)/i.test(v.lang));
+  if(!vs.length)return null;
+  const score=(v:SpeechSynthesisVoice)=>{
+    const n=`${v.name} ${v.voiceURI}`.toLowerCase();let x=0;
+    if(/natural|neural|premium|enhanced|online|studio|wavenet/.test(n))x+=60;
+    if(/google (us|uk) english/.test(n))x+=45;
+    if(/samantha|ava\b|allison|susan|serena|daniel|karen|moira|tessa|zoe|jenny|aria|guy|sonia|libby|ryan|emma|brian/.test(n))x+=35;
+    if(/network/.test(n))x+=25;
+    if(/en[-_]us/i.test(v.lang))x+=12;else if(/en[-_]gb/i.test(v.lang))x+=8;
+    if(!v.localService)x+=6;
+    if(/espeak|compact|festival|pico|robot|zira|david|mark\b/.test(n))x-=80;
+    return x;
+  };
+  return vs.slice().sort((a,b)=>score(b)-score(a))[0];
+}
+if(typeof window!=="undefined"&&"speechSynthesis" in window){
+  const load=()=>{bestVoice=pickVoice();};load();
+  window.speechSynthesis.addEventListener?.("voiceschanged",load);
+}
 function speak(text:string,onError:(s:string)=>void) {
   if(!("speechSynthesis" in window)){onError("Bu tarayıcı sesli okumayı desteklemiyor.");return;}
-  try {window.speechSynthesis.cancel();const s=new SpeechSynthesisUtterance(text);s.lang="en-GB";s.rate=.85;s.onerror=()=>onError("Ses çalınamadı. Cihazının ses ayarlarını kontrol et.");window.speechSynthesis.speak(s);}catch{onError("Sesli okuma şu anda kullanılamıyor.");}
+  try {
+    window.speechSynthesis.cancel();
+    const s=new SpeechSynthesisUtterance(text);
+    const v=bestVoice||pickVoice();
+    if(v){s.voice=v;s.lang=v.lang;}else s.lang="en-US";
+    s.rate=.9;s.pitch=1;
+    s.onerror=e=>{if((e as SpeechSynthesisErrorEvent).error==="canceled"||(e as SpeechSynthesisErrorEvent).error==="interrupted")return;onError("Ses çalınamadı. Cihazının ses ayarlarını kontrol et.");};
+    window.speechSynthesis.speak(s);
+  }catch{onError("Sesli okuma şu anda kullanılamıyor.");}
 }
 function Btn({children,onClick,kind="",disabled=false,test="button-action",type="button"}:{children:React.ReactNode;onClick?:()=>void;kind?:string;disabled?:boolean;test?:string;type?:"button"|"submit"}) {return <button type={type} data-testid={test} className={`btn ${kind}`} disabled={disabled} onClick={onClick}>{children}</button>;}
 function Meter({value=0}:{value?:number}){return <div className="meter"><span style={{width:`${Math.max(0,Math.min(100,value))}%`}}/></div>;}
