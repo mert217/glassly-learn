@@ -59,7 +59,7 @@ function AppBody(){
         <section><div className="section-heading"><h2>Bugün nasıl çalışmak istersin?</h2></div><div className="practice-grid"><button className="practice-card" data-testid="button-practice-words" onClick={()=>navigate("/words")}><span className="feature-icon mint"><Layers3 size={24}/></span><h3>Bir kelime, bir kapı.</h3><p>Kartlarını çevir, dinle,<br/>yeni kelimelere yer aç.</p><span className="card-bottom">Kelime çalış <ArrowRight size={16}/></span></button><button className="practice-card" data-testid="button-practice-listen" onClick={()=>openLesson(lessons[0])}><span className="feature-icon peach"><AudioLines size={24}/></span><h3>Önce kulak ver.</h3><p>Kısa cümleleri dinle,<br/>İngilizcenin ritmini yakala.</p><span className="card-bottom">Dinleyerek öğren <ArrowRight size={16}/></span></button></div></section>
       </div><aside className="right-rail"><Quests p={p}/><section className="goal-card"><div className="section-heading"><h2>Bugünkü hedefin</h2><Target size={18}/></div><div className="goal-ring" style={{"--progress":`${Math.min(100,p.minutesToday/p.goal*100)}%`} as React.CSSProperties}><div><strong data-testid="text-minutes">{p.minutesToday}<small> / {p.goal}</small></strong><span>dakika</span></div></div><h3>{p.minutesToday>=p.goal?"Kendine verdiğin sözü tuttun.":"Her dakika bir adım."}</h3><p>{p.minutesToday>=p.goal?"Bugünkü hedef tamam. İstersen devam et.":"Bir kısa dersle güzel bir başlangıç yap."}</p><Week p={p}/></section>
       <section className="level-card"><div className="level-card-top"><span className="level-square">{p.level}</span><div><strong>{p.level==="A1"?"Temelleri atıyoruz":p.level==="A2"?"Dünyaya açılıyoruz":p.level==="B1"?"Hikâyeni anlatıyoruz":"Akıcılığa yaklaşıyoruz"}</strong><small>Seçtiğin çalışma düzeyi</small></div></div><div className="progress-label"><span>Öğrenme yolun</span><strong>{p.completed.length} / {lessons.length} ders</strong></div><Meter value={p.completed.length/lessons.length*100}/><button className="text-btn" data-testid="link-progress" onClick={()=>navigate("/path")}>Yolculuğunu gör <ArrowRight size={15}/></button></section>
-      <section className="word-day"><span className="eyebrow">CEBİNE BİR KELİME AT</span><button className="icon-btn" aria-label="Kelimeyi dinle" data-testid="button-word-day-audio" onClick={()=>speak("A little progress, every day.",setNotice)}><Volume2 size={19}/></button><h3>progress<span> /ˈprəʊ.ɡres/</span></h3><p>isim · ilerleme</p><blockquote>“A little progress, every day.”</blockquote><small>Her gün, biraz ilerleme.</small></section>
+      <WordOfDay level={p.level} notice={setNotice}/>
       <p className="rail-note"><Sparkles size={14}/> Kendi hızında öğren. Kendinle yarış.</p></aside></div>
       <footer className="home-footer"><span>İngilizce bir ders değil, yeni bir alışkanlık.</span><span>Chit ile, adım adım.</span></footer></>}
       {path==="/path"&&<PathMap key={p.level} p={p} next={next} start={openLesson} notice={setNotice}/>}
@@ -142,6 +142,13 @@ function PathMap({p,next,start,notice}:{p:Profile;next:Lesson;start:(l:Lesson)=>
     </section>)}</div>
     <p className="disclosure">Bu içerikler pratik amaçlıdır; resmî seviye tespiti veya sertifika programı değildir.</p>
   </>;
+}
+function WordOfDay({level,notice}:{level:string;notice:(s:string)=>void}){
+  // Her gün (İstanbul saatiyle) farklı bir kelime; liste bitmeden tekrar etmez.
+  const day=Math.floor(Date.parse(new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Istanbul"}))/864e5);
+  const pool=useMemo(()=>{const l=words.filter(w=>w.level===level);return l.length?l:words;},[level]);
+  const w=pool[(day*7919)%pool.length];
+  return <section className="word-day" data-testid="word-day"><span className="eyebrow">CEBİNE BİR KELİME AT</span><button className="icon-btn" aria-label="Kelimeyi dinle" data-testid="button-word-day-audio" onClick={()=>speak(w.example?`${w.en}. ${w.example}`:w.en,notice)}><Volume2 size={19}/></button><h3>{w.en}</h3><p>{w.category} · {w.tr}</p>{w.example&&<blockquote>“{w.example}”</blockquote>}</section>;
 }
 function Quests({p}:{p:Profile}){
   const t=new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Istanbul"});
