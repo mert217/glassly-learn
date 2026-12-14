@@ -47,7 +47,7 @@ async function identify(req: Request): Promise<{ id: string; cookie?: string }> 
   return { id: await digest(`cookie:${fresh}`), cookie: `chit_id=${fresh}; Path=/; Max-Age=63072000; HttpOnly; Secure; SameSite=Lax` };
 }
 
-async function profile(env: Env, id: string, loggedIn = false) {
+async function profile(env: Env, id: string, device: string, loggedIn: boolean) {
   let [p, c, r] = await env.DB.batch([
     env.DB.prepare("SELECT id, name, level, goal, placed FROM learners WHERE id = ?").bind(id),
     env.DB.prepare("SELECT id, learner, lesson, score, seconds, day FROM completions WHERE learner = ? ORDER BY rowid").bind(id),
@@ -65,7 +65,7 @@ async function profile(env: Env, id: string, loggedIn = false) {
   while (days.has(now.toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" }))) { streak++; now.setDate(now.getDate() - 1); }
   const minutesToday = Math.floor(completed.filter(x => x.day === today()).reduce((a, x) => a + x.seconds, 0) / 60);
   const me = p.results[0] as any;
-  return { ...me, placed: !!me.placed, completed, reviews, streak, minutesToday, loggedIn };
+  return { ...me, placed: !!me.placed, completed, reviews, streak, minutesToday, loggedIn, progressScope: loggedIn && id !== device ? "account" : "browser" };
 }
 
 async function glassly(env: Env, path: string, body: unknown, token?: string) {
@@ -90,13 +90,13 @@ async function api(req: Request, env: Env, id: string, device: string, loggedIn:
   const link = () => env.DB.prepare("SELECT token, until FROM coach_link WHERE id = ?").bind(id).first<{ token: string; until: number }>();
   const pend = () => env.DB.prepare("SELECT code, verifier, until, next FROM coach_pending WHERE id = ?").bind(device).first<{ code: string; verifier: string; until: number; next: number }>();
 
-  if (path === "/api/profile" && req.method === "GET") return json(200, await profile(env, id, loggedIn));
+  if (path === "/api/profile" && req.method === "GET") return json(200, await profile(env, id, device, loggedIn));
   if (path === "/api/profile" && req.method === "PATCH") {
     const p = z.object({ name: z.string().trim().min(1).max(40), level: z.enum(["A1", "A2", "B1", "B2"]), goal: z.union([z.literal(5), z.literal(15), z.literal(30)]), placed: z.boolean().optional() }).safeParse(body);
     if (!p.success) return msg(400, "Tercihlerini kontrol et.");
-    await profile(env, id, loggedIn);
+    await profile(env, id, device, loggedIn);
     await env.DB.prepare("UPDATE learners SET name = ?, level = ?, goal = ?, placed = CASE WHEN ? THEN 1 ELSE placed END WHERE id = ?").bind(p.data.name, p.data.level, p.data.goal, p.data.placed ? 1 : 0, id).run();
-    return json(200, await profile(env, id, loggedIn));
+    return json(200, await profile(env, id, device, loggedIn));
   }
   const lm = path.match(/^\/api\/lessons\/([\w-]+)\/complete$/);
   if (lm && req.method === "POST") {
@@ -125,7 +125,7 @@ async function api(req: Request, env: Env, id: string, device: string, loggedIn:
     await env.DB.prepare(`INSERT INTO reviews (id, learner, word, known, reviewed, next) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET known = excluded.known, reviewed = excluded.reviewed, next = excluded.next`)
       .bind(`${id}:${b.data.word}`, id, b.data.word, b.data.known ? 1 : 0, now, next).run();
-    return json(200, await profile(env, id, loggedIn));
+    return json(200, await profile(env, id, device, loggedIn));
   }
 
   if (path === "/api/auth/logout" && req.method === "POST") {
